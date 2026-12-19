@@ -525,6 +525,7 @@ function flash(msg) {
 
 function render() {
   if (!S.file || !S.info) return;
+  S.viewStart = Math.max(0, Math.min(S.dur - S.zoom, S.viewStart));   // keep the detail view inside the recording
   $('clock').innerHTML = `${fmt(S.t)}<small>/ ${fmt(S.dur, false)}</small>`;
   $('badgeAd').hidden = cutAt(S.t) < 0;
   $('badgeKf').hidden = S.playing || !isKf(S.t);
@@ -645,7 +646,7 @@ function renderOverview() {
   html += S.cuts.map(([a, b], i) => `<div class="cutbox${i === S.sel ? ' sel' : ''}" data-i="${i}" style="top:14px;left:${px(a)}px;width:${Math.max(2, (b - a) / S.dur * w).toFixed(1)}px"></div>`).join('');
   html += sugOpen().map(s => `<div class="sugbox" style="top:14px;left:${px(s.start)}px;width:${Math.max(2, (s.end - s.start) / S.dur * w).toFixed(1)}px"></div>`).join('');
   if (S.pending !== null) html += `<div class="pend" style="left:${px(S.pending)}px"></div>`;
-  html += `<div class="win" style="left:${px(Math.max(0, S.viewStart))}px;width:${Math.max(4, S.zoom / S.dur * w).toFixed(1)}px"></div>`;
+  html += `<div class="win" style="left:${px(S.viewStart)}px;width:${Math.max(4, Math.min(1, S.zoom / S.dur) * w).toFixed(1)}px"></div>`;
   html += `<div class="playhead" style="left:${px(S.t)}px"></div>`;
   $('ov').querySelector('.layer').innerHTML = html;
 }
