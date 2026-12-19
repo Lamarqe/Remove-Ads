@@ -22,6 +22,7 @@ SW, SH = 64, 48          # small pictures for the detection of picture cuts
 STEP = 10.0              # s between two coarse samples
 WINDOW = 80.0            # s before and after a coarse border which are analysed frame by frame
 BRIDGE = 75.0            # s of promos with a normal logo between the ads and the film
+PTS_WRAP = 2 ** 33 / 90000    # s after which the MPEG-TS timestamps start again at 0 (26.5 h)
 CORNERS = [(0, 0), (W - CW, 0), (0, H - CH), (W - CW, H - CH)]
 
 
@@ -47,10 +48,12 @@ def _decode_at(fd: int, info: tuple, t: float, seconds: float = 1.0):
                          '-map', '0:v:0', '-frames:v', '1', '-vf',
                          f'showinfo=checksum=0,scale={W}:{H},format=yuv420p', '-f', 'rawvideo', 'pipe:1'],
                         input=data, capture_output=True, check=False)
-  pts = re.search(rb'pts_time:([\d.]+)', proc.stderr)
+  pts = re.search(rb'pts_time: *(-?[\d.]+)', proc.stderr)
   if len(proc.stdout) != W * H * 3 // 2 or not pts:
     return _decode_at(fd, info, t, 4.0) if seconds < 4 else None
-  return float(pts[1]) - start, np.frombuffer(proc.stdout, np.uint8)
+  # ffmpeg only sees this piece of the file, so it cannot know that the timestamps restarted since the beginning
+  rel = (float(pts[1]) - start + 60) % PTS_WRAP - 60
+  return rel, np.frombuffer(proc.stdout, np.uint8)
 
 
 def _planes(yuv: np.ndarray) -> tuple:
@@ -226,12 +229,16 @@ def window_data(path: Path, logo: Logo, t0: float, length: float) -> dict:
     small, corner, sound = (os.path.join(tmp, n) for n in ('small', 'corner', 'sound'))
     graph = (f'[0:v:0]scale={W}:{H},format=yuv420p,split[a][b];[a]showinfo=checksum=0,scale={SW}:{SH}:flags=area,'
              f'format=gray[s];[b]crop={CW}:{CH}:{ox}:{oy}[c]')
-    log = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-nostdin', '-y', '-ss', f'{t0:.3f}', '-t', f'{length:.3f}',
-                          '-i', str(path), '-filter_complex', graph,
-                          '-map', '[s]', '-fps_mode', 'passthrough', '-f', 'rawvideo', small,
-                          '-map', '[c]', '-fps_mode', 'passthrough', '-f', 'rawvideo', corner,
-                          '-map', '0:a:0?', '-ac', '1', '-ar', '8000', '-f', 's16le', sound],
-                         capture_output=True, check=False).stderr.decode(errors='replace')
+    proc = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-nostdin', '-y',
+                           '-ss', f'{t0:.3f}', '-t', f'{length:.3f}',
+                           '-i', str(path), '-filter_complex', graph,
+                           '-map', '[s]', '-fps_mode', 'passthrough', '-f', 'rawvideo', small,
+                           '-map', '[c]', '-fps_mode', 'passthrough', '-f', 'rawvideo', corner,
+                           '-map', '0:a:0?', '-ac', '1', '-ar', '8000', '-f', 's16le', sound],
+                          capture_output=True, check=False)
+    log = proc.stderr.decode(errors='replace')
+    if proc.returncode:
+      raise RuntimeError(f'ffmpeg exit code {proc.returncode} ({t0:.0f} s + {length:.0f} s)\n{log[-500:].strip()}')
     frames = np.fromfile(small, np.uint8).reshape(-1, SH, SW)
     crops = np.fromfile(corner, np.uint8).reshape(-1, CW * CH * 3 // 2)
     audio = np.fromfile(sound, np.int16).astype(np.float32) if os.path.exists(sound) else np.zeros(0, np.float32)
