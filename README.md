@@ -4,9 +4,14 @@ Cut ads out of DVB recordings (MPEG-TS) **without re-encoding**, with a small we
 
 ![Web UI with three marked ad blocks, overview and detail timeline](docs/screenshot.png)
 
-## Installation (Ubuntu 24.04+)
+## Installation
 
-    sudo add-apt-repository ppa:lamarqe/ppa
+For Debian 12 / 13, Raspberry Pi OS 12 / 13 (64-bit) and Ubuntu 24.04 / 26.04, from my
+[apt repository](https://github.com/Lamarqe/apt):
+
+    . /etc/os-release
+    sudo curl -fo /etc/apt/sources.list.d/lamarqe.sources https://lamarqe.github.io/apt/$VERSION_CODENAME.sources
+    sudo apt update
     sudo apt install remove-ads
 
 The service starts automatically: open `http://<computer>:8865/`.

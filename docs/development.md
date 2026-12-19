@@ -2,16 +2,12 @@
 
 ## Packaging
 
-`debian/` contains the packaging, including the systemd service. Build it locally with
+`debian/` contains the packaging, including the systemd service. [Lamarqe/apt](https://github.com/Lamarqe/apt) builds the
+latest commit of `main` every night and publishes it in the apt repository. Build it locally with
 
     sudo apt install dpkg-dev debhelper dh-python
     dpkg-buildpackage -us -uc -b
     sudo apt install ../remove-ads_*_all.deb
-
-or on [Launchpad](https://launchpad.net) with this source package recipe (`<user>` = owner of the imported git repository):
-
-    # git-build-recipe format 0.4 deb-version {debupstream}-0~{revtime}
-    lp:~<user>/+git/remove-ads main
 
 ## Ad detection (`detect.py`)
 

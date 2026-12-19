@@ -1,4 +1,4 @@
-remove-ads (1.0-0ppa0) noble; urgency=low
+remove-ads (1.0-1) unstable; urgency=low
 
   * Automated build of the github main branch.
   * Please check the commit history at github.com for the list of current changes.
