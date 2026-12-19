@@ -24,7 +24,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 APP_DIR = Path(__file__).resolve().parent
-DATA_DIR = APP_DIR / 'projects'
+# systemd sets STATE_DIRECTORY (/var/lib/remove-ads), as the installed program directory is read-only
+DATA_DIR = Path(os.environ.get('STATE_DIRECTORY') or APP_DIR / 'projects')
 VIDEO_EXT = {'.ts', '.m2ts', '.mts', '.mpg', '.mpeg', '.mkv', '.mp4'}
 
 MEDIA_DIR: Path = Path('.')
@@ -575,8 +576,8 @@ def main():
   global MEDIA_DIR  # pylint: disable=global-statement
   parser = argparse.ArgumentParser(description='Cut ads out of TV recordings without re-encoding')
   parser.add_argument('--dir', default='/media/NAS/Public/Videos/Aufnahme', help='directory with the recordings')
-  parser.add_argument('--host', default='127.0.0.1', help='listen address (0.0.0.0 for the whole network)')
-  parser.add_argument('--port', type=int, default=8095)
+  parser.add_argument('--host', default='0.0.0.0', help='listen address (127.0.0.1 for this computer only)')
+  parser.add_argument('--port', type=int, default=8865)
   args = parser.parse_args()
   for tool in ('ffmpeg', 'ffprobe'):
     if not shutil.which(tool):

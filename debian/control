@@ -1,0 +1,19 @@
+Source: remove-ads
+Section: video
+Priority: optional
+Maintainer: Lamarqe <lamarqe@gmail.com>
+Build-Depends: debhelper-compat (= 13), dh-sequence-installsysusers, dh-sequence-python3, python3
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Homepage: https://github.com/Lamarqe/Remove-Ads
+
+Package: remove-ads
+Architecture: all
+Depends: ${misc:Depends}, ${python3:Depends}, python3-numpy, ffmpeg
+Description: cut ads out of DVB recordings without re-encoding
+ Web application to cut ads out of TV recordings (MPEG-TS). The ad blocks are
+ suggested by an automatic detection, based on the logo of the TV station, and
+ can be adjusted in the browser. The result is a stream copy of the original.
+ .
+ The package runs the application as a systemd service, which is configured
+ in /etc/default/remove-ads.

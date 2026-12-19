@@ -1,2 +1,8 @@
 projects
 __pycache__
+/debian/.debhelper
+/debian/debhelper-build-stamp
+/debian/files
+/debian/*.substvars
+/debian/*.debhelper
+/debian/remove-ads/

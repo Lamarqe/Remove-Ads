@@ -1,0 +1,3 @@
+remove-ads.py usr/share/remove-ads
+detect.py usr/share/remove-ads
+index.html usr/share/remove-ads

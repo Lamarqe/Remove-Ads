@@ -1,0 +1,11 @@
+# Settings of the remove-ads service.
+# Activate changes with: sudo systemctl restart remove-ads
+
+# Directory with the recordings. The new files are written there too, so the user
+# "remove-ads" or the group "video" needs write access.
+MEDIA_DIR="/media/NAS/Public/Videos/Aufnahme"
+
+# Listen address: 127.0.0.1 = this computer only, 0.0.0.0 = whole network.
+# There is no login: everyone who can reach the port can view the recordings and write new files.
+HOST="0.0.0.0"
+PORT="8865"

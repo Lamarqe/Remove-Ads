@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Remove Ads",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/remove-ads.py",
+      "args": ["--dir", "/media/NAS/Public/Videos/Aufnahme", "--host", "127.0.0.1", "--port", "8865"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ]
+}

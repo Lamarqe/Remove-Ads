@@ -1,0 +1,25 @@
+[Unit]
+Description=Cut ads out of TV recordings (web application)
+Documentation=https://github.com/Lamarqe/Remove-Ads
+# the recordings may be on a network drive
+After=network.target remote-fs.target
+
+[Service]
+EnvironmentFile=/etc/default/remove-ads
+# show the start message in the journal immediately
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /usr/share/remove-ads/remove-ads.py --dir ${MEDIA_DIR} --host ${HOST} --port ${PORT}
+Restart=on-failure
+RestartSec=5
+User=remove-ads
+# new recordings belong to the group video and are writable for it, like those of tvheadend
+Group=video
+UMask=0002
+# cut lists, keyframes and detection results are stored in /var/lib/remove-ads
+StateDirectory=remove-ads
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
