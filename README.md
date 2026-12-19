@@ -4,7 +4,7 @@ Cut ads out of DVB recordings (MPEG-TS) **without re-encoding**, with a small we
 
 ![Web UI with three marked ad blocks, overview and detail timeline](docs/screenshot.png)
 
-    python3 server.py [--dir /media/NAS/Public/Videos/Aufnahme] [--host 127.0.0.1] [--port 8095]
+    python3 remove-ads.py [--dir /media/NAS/Public/Videos/Aufnahme] [--host 127.0.0.1] [--port 8095]
 
 then open http://127.0.0.1:8095/. Needs only Python 3 (stdlib) and ffmpeg/ffprobe.
 
