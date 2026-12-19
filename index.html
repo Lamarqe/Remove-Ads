@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remove Ads</title>
+<style>
+  :root {
+    --ink: #1d2733; --muted: #5b6878; --line: #d8dee6; --bg: #f4f6f9; --cc: #0b5cad; --cc-soft: #e6f0fb;
+    --ok: #1a7f37; --ok-soft: #e7f5ec; --bad: #d1242f; --bad-soft: #fdecee;
+    --side: 360px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: #fff; font-family: "Segoe UI", Arial, sans-serif; color: var(--ink); }
+  body { display: flex; flex-direction: column; }
+
+  header { flex: none; padding: 12px 24px 10px; border-bottom: 3px solid var(--cc); }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -0.3px; }
+  h1 span { color: var(--cc); }
+  .sub { margin-top: 4px; font-size: 13.5px; color: var(--muted); min-height: 1.3em; }
+  .kpis { display: flex; gap: 10px; }
+  .kpi { background: var(--bg); border-radius: 8px; padding: 5px 12px; text-align: center; min-width: 96px; }
+  .kpi b { display: block; font-size: 22px; color: var(--cc); line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .kpi small { font-size: 11px; color: var(--muted); }
+  .kpi.ads b { color: var(--bad); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  select, input[type=text] { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 14px; padding: 4px 12px;
+                             background: #fff; color: var(--ink); }
+  #fileSel { min-width: 320px; max-width: 560px; font-weight: 600; }
+  .btn { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: #fff; color: var(--ink);
+         border-radius: 14px; padding: 4px 12px; cursor: pointer; transition: box-shadow .15s, background .15s; white-space: nowrap; }
+  .btn:hover:not(:disabled) { box-shadow: 0 0 0 1px var(--cc); }
+  .btn.primary { background: var(--cc); border-color: var(--cc); color: #fff; }
+  .btn.mark { border-color: var(--bad); color: var(--bad); }
+  .btn.mark:hover:not(:disabled) { box-shadow: 0 0 0 1px var(--bad); }
+  .btn:disabled { cursor: default; opacity: .45; }
+  .btn.small { font-size: 12px; padding: 2px 8px; }
+  .spacer { flex: 1; }
+  .progress { position: relative; flex: 1 1 200px; height: 24px; border-radius: 12px; background: var(--bg); overflow: hidden; }
+  .progress .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #cfe1f6; transition: width .4s; }
+  .progress .text { position: relative; font-size: 12px; line-height: 24px; padding: 0 12px; color: var(--muted);
+                    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* content: viewer left, cut list and export right */
+  #content { flex: 1; min-height: 0; display: flex; gap: 24px; padding: 12px 24px 0; }
+  #viewer { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #screen { position: relative; flex: 1; min-height: 160px; background: #10161d; border-radius: 8px; overflow: hidden;
+            display: flex; align-items: center; justify-content: center; }
+  #screen img, #screen video { max-width: 100%; max-height: 100%; display: block; }
+  #screen .badges { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; }
+  .badge { font-size: 11.5px; font-weight: 700; border-radius: 10px; padding: 1px 8px; background: rgba(255,255,255,.85); color: var(--muted); }
+  .badge.ad { background: var(--bad); color: #fff; }
+  .badge.kf { background: var(--cc); color: #fff; }
+  #screenMsg { color: #8b97a6; font-size: 13px; }
+  .controls { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 0 4px; }
+  #clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 132px; }
+  #clock small { font-size: 12px; color: var(--muted); font-weight: 600; margin-left: 4px; }
+  .group { display: inline-flex; gap: 3px; }
+  .sep { width: 10px; }
+
+  #side { flex: none; width: var(--side); overflow-y: auto; padding-bottom: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .ph { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+        color: var(--muted); margin-bottom: 8px; }
+  .ph .spacer { flex: 1; }
+  .cut { border: 1px solid var(--line); border-left: 5px solid var(--bad); border-radius: 6px; padding: 5px 8px; margin-bottom: 5px;
+         font-size: 13px; cursor: pointer; }
+  .cut:hover { box-shadow: 0 0 0 1px var(--cc); }
+  .cut.sel { background: var(--bad-soft); }
+  .cut .row { display: flex; align-items: center; gap: 6px; }
+  .cut .no { font-weight: 700; color: var(--bad); min-width: 18px; }
+  .cut .tm { font: inherit; border: 0; background: none; padding: 0; color: var(--cc); cursor: pointer; font-variant-numeric: tabular-nums; }
+  .cut .tm:hover { text-decoration: underline; }
+  .cut .len { color: var(--muted); font-size: 12px; }
+  .cut .x { margin-left: auto; font: inherit; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; }
+  .cut .x:hover { color: var(--bad); }
+  .cut .edit { display: flex; gap: 4px; margin-top: 5px; }
+  .pending { font-size: 12.5px; background: #fff8e1; border: 1px solid #f0d58c; border-radius: 6px; padding: 5px 8px; margin-bottom: 5px; }
+  .detect { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  #detectMsg { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+  #detectMsg:not(:empty) { margin-bottom: 8px; }
+  #detectMsg.bad { color: var(--bad); }
+  .sug { border: 1px dashed #e08a00; border-left: 5px solid #e08a00; border-radius: 6px; padding: 5px 8px; margin-bottom: 5px; font-size: 13px; }
+  .sug .row { display: flex; align-items: center; gap: 6px; }
+  .sug .tm { font: inherit; border: 0; background: none; padding: 0; color: var(--cc); cursor: pointer; font-variant-numeric: tabular-nums; }
+  .sug .tm:hover { text-decoration: underline; }
+  .sug .tm.unsure::after { content: " ?"; color: #b36b00; font-weight: 700; }
+  .sug .len { color: var(--muted); font-size: 12px; }
+  .sug .edit { display: flex; gap: 4px; margin-top: 5px; }
+  .sugbox { position: absolute; bottom: 0; background: rgba(224,138,0,.35); border: 2px dashed #e08a00; }
+  .empty { padding: 10px; background: var(--bg); border-radius: 6px; font-size: 13px; color: var(--muted); }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+  .field input { width: 100%; }
+  .check { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  #exportMsg { margin-top: 8px; font-size: 12.5px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+  #exportMsg.ok { color: var(--ok); }
+  #exportMsg.bad { color: var(--bad); }
+  .keys { font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .keys kbd { font: inherit; font-size: 11px; font-weight: 700; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+
+  /* timelines */
+  #timeline { flex: none; padding: 6px 24px 14px; border-top: 1px solid var(--line); margin-top: 8px; }
+  .tlbar { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; color: var(--muted); }
+  .tlbar b { font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
+  .zoom .btn.active { background: var(--cc-soft); border-color: var(--cc); color: var(--cc); }
+  .track { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
+           user-select: none; touch-action: none; cursor: pointer; }
+  #ov { height: 64px; }
+  #dt { height: 116px; }
+  /* pointer-events: the mouse belongs to the track, otherwise the browser starts its own image drag & drop */
+  .thumbs { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; }
+  #ov .thumbs { top: 14px; }
+  #dt .thumbs { top: 18px; bottom: 10px; }
+  .thumbs img { position: absolute; top: 0; height: 100%; object-fit: cover; border-right: 1px solid rgba(255,255,255,.6); }
+  .layer { position: absolute; inset: 0; pointer-events: none; }
+  .ruler span { position: absolute; top: 0; height: 100%; border-left: 1px solid rgba(29,39,51,.18); padding-left: 3px;
+                font-size: 10.5px; line-height: 14px; color: var(--muted); white-space: nowrap; }
+  .cutbox { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(209,36,47,.55) 0 6px, rgba(209,36,47,.38) 6px 12px);
+            border-left: 2px solid var(--bad); border-right: 2px solid var(--bad); pointer-events: auto; }
+  .cutbox.sel { box-shadow: inset 0 0 0 2px #fff; }
+  .cutbox .h { position: absolute; top: 0; bottom: 0; width: 12px; cursor: ew-resize; }
+  .cutbox .h.l { left: -7px; } .cutbox .h.r { right: -7px; }
+  .cutbox .h::after { content: ""; position: absolute; top: 40%; bottom: 40%; left: 4px; width: 4px; border-radius: 2px; background: #fff; }
+  .pend { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--bad); }
+  .win { position: absolute; top: 0; bottom: 0; border: 2px solid var(--cc); border-radius: 3px; background: rgba(11,92,173,.08); }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--cc); box-shadow: 0 0 0 1px #fff; }
+  .playhead::before { content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top-color: var(--cc); }
+  .kfs { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: #fff; }
+  .kfs i { position: absolute; bottom: 0; width: 1px; height: 8px; background: var(--muted); }
+  .kfs i.dense { background: #e08a00; height: 10px; width: 2px; }
+
+  @media (max-width: 900px) {
+    #content { flex-direction: column; overflow-y: auto; }
+    #side { width: auto; overflow: visible; }
+    #screen { min-height: 220px; }
+    .kpis { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="top">
+    <div>
+      <h1>Remove <span>Ads</span></h1>
+      <div class="sub" id="sub">&nbsp;</div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><b id="kpiRec">–</b><small>Aufnahme</small></div>
+      <div class="kpi"><b id="kpiKeep">–</b><small>Ergebnis</small></div>
+      <div class="kpi ads"><b id="kpiAds">–</b><small id="kpiAdsLbl">Werbung</small></div>
+    </div>
+  </div>
+  <div class="bar">
+    <select id="fileSel"></select>
+    <div class="progress" id="kfProgress" title="Keyframe-Scan (liest die ganze Datei, ohne zu dekodieren)">
+      <div class="fill"></div><div class="text">&nbsp;</div>
+    </div>
+    <span class="spacer"></span>
+    <button type="button" class="btn" id="undoBtn" disabled title="Strg+Z">Rückgängig</button>
+  </div>
+</header>
+
+<div id="content">
+  <section id="viewer">
+    <div id="screen">
+      <img id="frame" alt="" hidden>
+      <video id="video" hidden playsinline></video>
+      <span id="screenMsg">Keine Datei gewählt</span>
+      <div class="badges"><span class="badge ad" id="badgeAd" hidden>WERBUNG</span><span class="badge kf" id="badgeKf" hidden>KEYFRAME</span></div>
+    </div>
+    <div class="controls">
+      <div id="clock">0:00:00.00</div>
+      <div class="group">
+        <button type="button" class="btn" data-step="-60" title="↓">−1 min</button>
+        <button type="button" class="btn" data-step="-10" title="Strg+←">−10 s</button>
+        <button type="button" class="btn" data-step="-1" title="Umschalt+←">−1 s</button>
+        <button type="button" class="btn" data-step="-f" title="←">−1 Bild</button>
+      </div>
+      <button type="button" class="btn primary" id="playBtn" title="Leertaste">▶ Abspielen</button>
+      <div class="group">
+        <button type="button" class="btn" data-step="f" title="→">+1 Bild</button>
+        <button type="button" class="btn" data-step="1" title="Umschalt+→">+1 s</button>
+        <button type="button" class="btn" data-step="10" title="Strg+→">+10 s</button>
+        <button type="button" class="btn" data-step="60" title="↑">+1 min</button>
+      </div>
+      <div class="group">
+        <button type="button" class="btn" id="kfPrev" title=",">◆ zurück</button>
+        <button type="button" class="btn" id="kfNext" title=".">◆ vor</button>
+      </div>
+      <span class="spacer"></span>
+      <button type="button" class="btn mark" id="markIn" title="I">[ Werbung Anfang</button>
+      <button type="button" class="btn mark" id="markOut" title="O">Werbung Ende ]</button>
+    </div>
+  </section>
+
+  <aside id="side">
+    <div class="card">
+      <div class="ph">Werbeblöcke <span class="spacer"></span>
+        <button type="button" class="btn small" id="clearBtn" disabled>Alle löschen</button></div>
+      <div class="detect">
+        <button type="button" class="btn small" id="detectBtn" disabled>Werbung suchen</button>
+        <button type="button" class="btn small" id="detectCancel" hidden>Abbrechen</button>
+        <div class="progress" id="detectProgress" hidden><div class="fill"></div><div class="text">&nbsp;</div></div>
+      </div>
+      <div id="detectMsg"></div>
+      <div id="suggestions"></div>
+      <div id="cuts"></div>
+    </div>
+    <div class="card">
+      <div class="ph">Export (ohne Neukodierung)</div>
+      <label class="field">Ausgabedatei (gleicher Ordner)<input type="text" id="outName"></label>
+      <label class="check"><input type="checkbox" id="subs" checked> Untertitel / Videotext übernehmen</label>
+      <div class="bar">
+        <button type="button" class="btn primary" id="exportBtn" disabled>Exportieren</button>
+        <button type="button" class="btn" id="cancelBtn" hidden>Abbrechen</button>
+        <div class="progress" id="exProgress" hidden><div class="fill"></div><div class="text">&nbsp;</div></div>
+      </div>
+      <div id="exportMsg"></div>
+    </div>
+    <div class="card keys">
+      <div class="ph">Tastatur</div>
+      <kbd>Leertaste</kbd> Vorschau abspielen / anhalten<br>
+      <kbd>←</kbd><kbd>→</kbd> 1 Bild · <kbd>Umschalt</kbd> 1 s · <kbd>Strg</kbd> 10 s · <kbd>↑</kbd><kbd>↓</kbd> 1 min<br>
+      <kbd>,</kbd><kbd>.</kbd> Keyframe zurück / vor · <kbd>N</kbd><kbd>P</kbd> nächste / vorige Schnittkante<br>
+      <kbd>I</kbd> Werbung Anfang · <kbd>O</kbd> Werbung Ende (rastet auf Keyframe ein)<br>
+      <kbd>O</kbd> in einem Block oder Vorschlag: Ende hierher verschieben<br>
+      <kbd>Entf</kbd> gewählten Block löschen · <kbd>+</kbd><kbd>−</kbd> Detail-Zoom · <kbd>Strg+Z</kbd> rückgängig
+    </div>
+  </aside>
+</div>
+
+<section id="timeline">
+  <div class="tlbar"><b>Übersicht</b><span id="ovInfo"></span></div>
+  <div class="track" id="ov"><div class="thumbs"></div><div class="layer"></div></div>
+  <div class="tlbar"><b>Detail</b>
+    <span class="zoom" id="zoom"></span>
+    <span class="spacer"></span><span>Mausrad: verschieben · Kanten der roten Blöcke ziehen</span></div>
+  <div class="track" id="dt"><div class="thumbs"></div><div class="layer"></div></div>
+</section>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+function fmt(t, frac = true) {
+  t = Math.max(0, t);
+  const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
+  return `${h}:${pad(m)}:` + (frac ? s.toFixed(2).padStart(5, '0') : pad(Math.floor(s)));
+}
+function fmtDur(t) {
+  t = Math.round(t);
+  return t >= 3600 ? `${Math.floor(t / 3600)}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}` : `${Math.floor(t / 60)}:${pad(t % 60)}`;
+}
+const NICE = [0.04, 0.08, 0.2, 0.4, 0.6, 1, 2, 3, 5, 10, 15, 20, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 3600];
+const nice = x => NICE.find(n => n >= x) || 3600;
+const ZOOMS = [[10, '10 s'], [30, '30 s'], [120, '2 min'], [600, '10 min'], [1800, '30 min']];
+
+// ------------------------------------------------------------------ state
+
+const S = {
+  file: null, info: null, dur: 0, fps: 25,
+  keyframes: null,     // sorted, relative seconds
+  sug: [],             // [{start, end, startSure, endSure}] found by the detection, not accepted yet
+  cuts: [],            // [[start, end]] ads to remove, sorted, not overlapping
+  sel: -1, pending: null,
+  t: 0, zoom: 120, viewStart: 0,
+  playing: false, playT0: 0,
+  history: [],
+};
+
+// ------------------------------------------------------------------ helpers on cuts / keyframes
+
+function kfIndex(t) {           // index of the last keyframe <= t (or -1)
+  const k = S.keyframes; let lo = 0, hi = k.length - 1, r = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (k[m] <= t + 1e-4) { r = m; lo = m + 1; } else hi = m - 1; }
+  return r;
+}
+function snapKf(t) {
+  if (!S.keyframes || !S.keyframes.length || t >= S.dur - 0.01) return t;
+  const i = kfIndex(t), k = S.keyframes;
+  const a = i >= 0 ? k[i] : -Infinity, b = i + 1 < k.length ? k[i + 1] : Infinity;
+  return t - a <= b - t ? a : b;
+}
+const isKf = t => !!S.keyframes && S.keyframes.length > 0 && (i => i >= 0 && Math.abs(S.keyframes[i] - t) < 0.005)(kfIndex(t));
+const cutAt = t => S.cuts.findIndex(([a, b]) => t >= a && t < b);
+
+function normalize() {
+  const selCut = S.cuts[S.sel];
+  let cuts = S.cuts.map(([a, b]) => [Math.max(0, Math.min(a, b)), Math.min(S.dur, Math.max(a, b))])
+                   .filter(([a, b]) => b - a >= 0.04).sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const c of cuts) {
+    const last = out[out.length - 1];
+    if (last && c[0] <= last[1] + 0.01) last[1] = Math.max(last[1], c[1]); else out.push(c);
+  }
+  S.cuts = out;
+  S.sel = selCut ? S.cuts.findIndex(([a, b]) => a <= selCut[0] + 0.01 && b >= selCut[1] - 0.01) : -1;
+}
+function snapEnds() {           // the film resumes at a cut's end: it must be a keyframe for a clean stream copy
+  for (const c of S.cuts) c[1] = snapKf(c[1]);
+  normalize();
+}
+function keepSegments() {
+  const keep = []; let pos = 0;
+  for (const [a, b] of S.cuts) { if (a - pos > 0.01) keep.push([pos, a]); pos = b; }
+  if (S.dur - pos > 0.01) keep.push([pos, S.dur]);
+  return keep;
+}
+function pushHistory() {
+  S.history.push(JSON.stringify(S.cuts));
+  if (S.history.length > 100) S.history.shift();
+  $('undoBtn').disabled = false;
+}
+function undo() {
+  if (!S.history.length) return;
+  S.cuts = JSON.parse(S.history.pop()); S.sel = -1;
+  $('undoBtn').disabled = !S.history.length;
+  changed();
+}
+let saveTimer = null;
+function changed() {
+  clearTimeout(saveTimer);
+  const file = S.file, cuts = JSON.stringify({ cuts: S.cuts });
+  saveTimer = setTimeout(() => fetch('/api/cuts?file=' + encodeURIComponent(file), { method: 'PUT', body: cuts }), 400);
+  render();
+}
+
+// ------------------------------------------------------------------ file loading
+
+async function loadFiles() {
+  const files = await (await fetch('/api/files')).json();
+  const want = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem('removeAdsFile');
+  $('fileSel').innerHTML = '<option value="">– Aufnahme wählen –</option>' + files.map(f =>
+    `<option value="${esc(f.name)}">${esc(f.name)} (${(f.size / 1e9).toFixed(1)} GB)${f.cuts ? ' ✂' : ''}</option>`).join('');
+  if (want && files.some(f => f.name === want)) { $('fileSel').value = want; openFile(want); }
+}
+
+// removes everything that belongs to the previous recording
+function clearView() {
+  S.info = null; S.dur = 0;
+  for (const img of document.querySelectorAll('.thumbs img')) img.removeAttribute('src');   // cancels pending requests
+  dThumbs.clear();              // keyed by time only: pictures of another file must not be reused
+  for (const id of ['ov', 'dt']) for (const part of ['.thumbs', '.layer']) $(id).querySelector(part).innerHTML = '';
+  frameWant = null; frameBusy = false;   // do not wait for a picture of the previous recording
+  $('frame').hidden = true; $('frame').removeAttribute('src');
+  $('screenMsg').textContent = 'Lade …'; $('screenMsg').hidden = false;
+  $('badgeAd').hidden = $('badgeKf').hidden = true;
+  $('clock').textContent = fmt(0);
+  for (const id of ['kpiRec', 'kpiKeep', 'kpiAds']) $(id).textContent = '–';
+  $('kpiAdsLbl').textContent = 'Werbung';
+  for (const id of ['cuts', 'suggestions', 'ovInfo', 'exportMsg']) $(id).textContent = '';
+  $('outName').value = '';
+  $('exportBtn').disabled = $('clearBtn').disabled = $('detectBtn').disabled = true;
+  setProgress($('kfProgress'), 0, '');
+}
+
+async function openFile(name) {
+  stopPreview();
+  clearView();
+  S.file = name; S.sug = []; showDetect('', ''); S.keyframes = null; S.cuts = []; S.sel = -1; S.pending = null; S.history = []; S.t = 0; S.viewStart = 0;
+  $('undoBtn').disabled = true;
+  localStorage.setItem('removeAdsFile', name);
+  history.replaceState(null, '', '#' + encodeURIComponent(name));
+  $('sub').textContent = 'Lade …';
+  const res = await fetch('/api/info?file=' + encodeURIComponent(name));
+  const info = await res.json();
+  if (S.file !== name) return;  // another recording was chosen meanwhile
+  if (info.error) { $('sub').textContent = info.error; $('screenMsg').textContent = ''; return; }
+  S.info = info; S.dur = info.duration; S.fps = info.fps || 25; S.cuts = info.cuts || [];
+  normalize();
+  $('sub').textContent = `${info.streams.filter(s => s.type !== 'data').map(s => s.desc).join(' · ')} · ${(info.size / 1e9).toFixed(2)} GB`;
+  const stem = name.split('/').pop().replace(/\.[^.]+$/, '');
+  $('outName').value = `${stem} (geschnitten).ts`;
+  buildOverview();
+  seek(0);
+  pollKeyframes();
+  pollDetect();
+}
+
+async function pollKeyframes() {
+  const file = S.file;
+  const r = await (await fetch('/api/keyframes?file=' + encodeURIComponent(file))).json();
+  if (file !== S.file) return;
+  const bar = $('kfProgress');
+  if (r.error) { setProgress(bar, 0, 'Keyframe-Scan fehlgeschlagen: ' + r.error); return; }
+  if (!r.keyframes) {
+    setProgress(bar, r.progress, `Keyframe-Scan ${Math.round(r.progress * 100)} % – Export erst danach möglich`);
+    setTimeout(pollKeyframes, 1500);
+    return;
+  }
+  S.keyframes = r.keyframes;
+  const gop = S.keyframes.length > 1 ? S.dur / S.keyframes.length : 0;
+  setProgress(bar, 1, `${S.keyframes.length} Keyframes (Ø alle ${gop.toFixed(2)} s) – Werbungs-Enden rasten darauf ein`);
+  snapEnds();
+  render();
+}
+
+function setProgress(el, frac, text) {
+  el.querySelector('.fill').style.width = (frac * 100).toFixed(1) + '%';
+  el.querySelector('.text').textContent = text;
+}
+
+// ------------------------------------------------------------------ frame view and preview
+
+const fileVersion = () => (S.info && S.info.version) || 2;   // a replaced file must not show cached pictures
+let frameBusy = false, frameWant = null;
+function loadFrame() {
+  frameWant = S.t;
+  if (!frameBusy) nextFrame();
+}
+function nextFrame() {
+  if (frameWant === null || !S.file) return;
+  const t = frameWant, file = S.file; frameWant = null; frameBusy = true;
+  const img = new Image();
+  img.onload = img.onerror = () => {
+    frameBusy = false;
+    if (file === S.file && S.info && !S.playing && img.naturalWidth) { $('frame').src = img.src; $('frame').hidden = false; $('screenMsg').hidden = true; }
+    nextFrame();
+  };
+  img.src = `/api/frame?file=${encodeURIComponent(S.file)}&t=${t.toFixed(3)}&w=1024&v=${fileVersion()}`;
+}
+
+function startPreview() {
+  if (!S.file) return;
+  const v = $('video');
+  S.playing = true; S.playT0 = S.t;
+  v.src = `/api/preview?file=${encodeURIComponent(S.file)}&t=${S.t.toFixed(3)}`;
+  v.hidden = false; $('frame').hidden = true; $('screenMsg').hidden = true;
+  v.play().catch(() => {});
+  $('playBtn').textContent = '❚❚ Anhalten';
+}
+function stopPreview() {
+  const v = $('video');
+  if (!S.playing) return;
+  S.playing = false;
+  S.t = Math.min(S.dur, S.playT0 + (v.currentTime || 0));
+  v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true;
+  $('playBtn').textContent = '▶ Abspielen';
+  loadFrame(); render();
+}
+$('video').addEventListener('timeupdate', () => {
+  if (!S.playing) return;
+  S.t = Math.min(S.dur, S.playT0 + $('video').currentTime);
+  if (S.t > S.viewStart + S.zoom * 0.85) S.viewStart = S.t - S.zoom * 0.15;
+  render();
+});
+
+function seek(t, recenter = true) {
+  S.t = Math.max(0, Math.min(S.dur, t));
+  if (recenter && (S.t < S.viewStart || S.t > S.viewStart + S.zoom)) S.viewStart = S.t - S.zoom / 2;
+  if (S.playing) { S.playing = false; startPreview(); } else loadFrame();
+  render();
+}
+function step(d) {
+  const base = S.playing ? S.playT0 + $('video').currentTime : S.t;
+  if (d === 'f' || d === '-f') { stopPreview(); seek(Math.round(S.t * S.fps + (d === 'f' ? 1 : -1)) / S.fps); }
+  else seek(base + d);
+}
+function kfJump(dir) {
+  if (!S.keyframes) return;
+  stopPreview();
+  const i = kfIndex(S.t), k = S.keyframes;
+  const j = dir > 0 ? i + 1 : (isKf(S.t) ? i - 1 : i);
+  if (j >= 0 && j < k.length) seek(k[j]);
+}
+function edgeJump(dir) {
+  const edges = [...S.cuts.flat(), ...sugOpen().flatMap(s => [s.start, s.end])].filter(e => dir > 0 ? e > S.t + 0.01 : e < S.t - 0.01);
+  if (edges.length) seek(dir > 0 ? Math.min(...edges) : Math.max(...edges));
+}
+
+// ------------------------------------------------------------------ marking
+
+function markIn() {
+  if (!S.file) return;
+  stopPreview();
+  S.pending = S.t; render();
+}
+function markOut() {
+  if (!S.file) return;
+  stopPreview();
+  let start = S.pending;
+  if (start === null) {
+    const inside = S.cuts.findIndex(([a, b]) => S.t > a && S.t < b);
+    if (inside >= 0) S.sel = inside;                        // position within a block: move its end
+    const sug = sugOpen().find(x => S.t > x.start && S.t < x.end);
+    const before = S.cuts.some(([, b]) => b <= S.t) || sugOpen().some(x => x.end <= S.t);
+    const c = S.cuts[S.sel], next = S.cuts[S.sel + 1];
+    if (inside < 0 && sug) start = sug.start;               // within a suggestion: accept it with this end
+    else if (c && S.t > c[0] && (!next || S.t < next[0])) start = c[0];   // move the end of the selected block
+    else if (!before) start = 0;                            // nothing before: cut from the recording start
+    else { flash('Zuerst „Werbung Anfang“ markieren (I) oder den Block in der Liste auswählen'); return; }
+  }
+  if (S.t <= start) { flash('Das Ende muss nach dem Anfang liegen'); return; }
+  const end = snapKf(S.t);
+  if (end <= start) { flash('Das Ende muss nach dem Anfang liegen'); return; }
+  pushHistory();
+  if (S.pending === null && S.cuts[S.sel] && S.cuts[S.sel][0] === start) S.cuts.splice(S.sel, 1);
+  S.cuts.push([start, end]);
+  S.pending = null;
+  normalize();
+  S.sel = S.cuts.findIndex(([a, b]) => a <= start + 0.01 && b >= end - 0.01);
+  S.t = end; loadFrame();
+  changed();
+}
+function setEdge(i, edge) {
+  pushHistory();
+  S.cuts[i][edge] = edge === 1 ? snapKf(S.t) : S.t;
+  normalize(); changed();
+}
+function deleteCut(i) {
+  if (i < 0 || i >= S.cuts.length) return;
+  pushHistory(); S.cuts.splice(i, 1); S.sel = -1; changed();
+}
+let flashTimer = null;
+function flash(msg) {
+  const el = $('ovInfo'); el.textContent = msg; el.style.color = 'var(--bad)';
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => { el.style.color = ''; renderInfo(); }, 2500);
+}
+
+// ------------------------------------------------------------------ rendering
+
+function render() {
+  if (!S.file || !S.info) return;
+  $('clock').innerHTML = `${fmt(S.t)}<small>/ ${fmt(S.dur, false)}</small>`;
+  $('badgeAd').hidden = cutAt(S.t) < 0;
+  $('badgeKf').hidden = S.playing || !isKf(S.t);
+  const keep = keepSegments(), keepDur = keep.reduce((s, [a, b]) => s + b - a, 0);
+  $('kpiRec').textContent = fmtDur(S.dur);
+  $('kpiKeep').textContent = fmtDur(keepDur);
+  $('kpiAds').textContent = fmtDur(S.dur - keepDur);
+  $('kpiAdsLbl').textContent = `Werbung (${S.cuts.length})`;
+  $('exportBtn').disabled = !S.keyframes || !keep.length || exportRunning;
+  $('exportBtn').textContent = S.keyframes ? 'Exportieren' : 'Warte auf Keyframe-Scan';
+  $('clearBtn').disabled = !S.cuts.length;
+  $('detectBtn').disabled = detectRunning;
+  renderInfo(); renderSuggestions(); renderCuts(); renderOverview(); renderDetail();
+}
+function renderInfo() {
+  if (flashTimer && $('ovInfo').style.color) return;
+  $('ovInfo').textContent = S.pending !== null ? `Anfang bei ${fmt(S.pending)} markiert – jetzt das Ende suchen und O drücken` : '';
+}
+
+function renderCuts() {
+  const el = $('cuts');
+  let html = S.pending !== null
+    ? `<div class="pending">Anfang markiert: <b>${fmt(S.pending)}</b> – Ende mit <b>O</b> setzen, <b>Esc</b> verwirft</div>` : '';
+  html += S.cuts.map(([a, b], i) => `
+    <div class="cut${i === S.sel ? ' sel' : ''}" data-i="${i}">
+      <div class="row"><span class="no">${i + 1}</span>
+        <button class="tm" data-go="${a}">${fmt(a)}</button> – <button class="tm" data-go="${b}">${fmt(b)}</button>
+        <span class="len">${fmtDur(b - a)}</span><button class="x" data-del="${i}" title="Löschen">✕</button></div>
+      ${i === S.sel ? `<div class="edit"><button class="btn small" data-set="0">Anfang ← Position</button>
+        <button class="btn small" data-set="1">Ende ← Position</button></div>` : ''}
+    </div>`).join('');
+  if (!S.cuts.length && S.pending === null && !S.sug.length)
+    html = '<div class="empty">Noch keine Werbung markiert. Position suchen, <b>I</b> für den Anfang, <b>O</b> für das Ende.</div>';
+  el.innerHTML = html;
+}
+$('cuts').addEventListener('click', e => {
+  const row = e.target.closest('.cut'); if (!row) return;
+  const i = +row.dataset.i;
+  if (e.target.dataset.del !== undefined) return deleteCut(+e.target.dataset.del);
+  if (e.target.dataset.set !== undefined) return setEdge(i, +e.target.dataset.set);
+  S.sel = i;
+  if (e.target.dataset.go !== undefined) { stopPreview(); seek(+e.target.dataset.go); }
+  else { stopPreview(); seek(S.cuts[i][0]); }
+});
+
+// suggestions of the ad detection: shown separately until they are accepted
+// (a block that overlaps a suggestion replaces it, also after its edges were corrected)
+const sugOpen = () => S.sug.filter(s => !S.cuts.some(([a, b]) => a < s.end && b > s.start));
+function renderSuggestions() {
+  const open = sugOpen();
+  $('suggestions').innerHTML = (open.length > 1 ? '<div class="detect"><button type="button" class="btn small" data-all="1">Alle ' + open.length + ' Vorschläge übernehmen</button></div>' : '') +
+    open.map(s => { const i = S.sug.indexOf(s); return `
+    <div class="sug" data-i="${i}"><div class="row">
+      <button type="button" class="tm${s.startSure ? '' : ' unsure'}" data-go="${s.start}" title="${s.startSure ? 'Anspringen' : 'Kante unsicher, bitte prüfen'}">${fmt(s.start)}</button> –
+      <button type="button" class="tm${s.endSure ? '' : ' unsure'}" data-go="${s.end}" title="${s.endSure ? 'Anspringen' : 'Kante unsicher, bitte prüfen'}">${fmt(s.end)}</button>
+      <span class="len">${fmtDur(s.end - s.start)}</span></div>
+      <div class="edit"><button type="button" class="btn small" data-take="1">Übernehmen</button>
+      <button type="button" class="btn small" data-drop="1">Verwerfen</button></div></div>`; }).join('');
+}
+function acceptSuggestions(list) {
+  pushHistory();
+  for (const s of list) S.cuts.push([s.start, snapKf(s.end)]);   // overlapping manual blocks are merged
+  S.sel = -1; normalize(); changed();
+}
+$('suggestions').addEventListener('click', e => {
+  const d = e.target.dataset;
+  if (d.all) return acceptSuggestions(sugOpen());
+  const row = e.target.closest('.sug'); if (!row) return;
+  const s = S.sug[+row.dataset.i];
+  if (d.go !== undefined) { stopPreview(); seek(+d.go); }
+  else if (d.take) acceptSuggestions([s]);
+  else if (d.drop) { S.sug = S.sug.filter(x => x !== s); render(); }
+});
+
+let detectRunning = false;
+function showDetect(cls, msg) { $('detectMsg').className = cls; $('detectMsg').textContent = msg; }
+async function startDetect() {
+  const r = await (await fetch('/api/detect', { method: 'POST', body: JSON.stringify({ file: S.file }) })).json();
+  if (r.error) return showDetect('bad', r.error);
+  S.sug = []; showDetect('', ''); pollDetect();
+}
+let detectTimer = null;
+async function pollDetect() {
+  clearTimeout(detectTimer);
+  const j = await (await fetch('/api/detect?file=' + encodeURIComponent(S.file))).json();
+  detectRunning = !!j && j.state === 'running';
+  $('detectCancel').hidden = $('detectProgress').hidden = !detectRunning;
+  if (detectRunning) {
+    setProgress($('detectProgress'), j.progress, `${Math.round(j.progress * 100)} % · ${j.text}${j.file === S.file ? '' : ' (andere Datei)'}`);
+    detectTimer = setTimeout(pollDetect, 1000);
+  } else if (j && S.info && j.file === S.file && j.version === S.info.version) {
+    S.sug = j.blocks;
+    showDetect(j.state === 'done' && !j.message ? '' : 'bad', j.message ||
+      (j.blocks.length ? `${j.blocks.length} Werbeblöcke gefunden. Bitte die Kanten prüfen.` : 'Keine Werbung gefunden.'));
+  }
+  render();
+}
+$('detectBtn').onclick = startDetect;
+$('detectCancel').onclick = () => fetch('/api/detect/cancel', { method: 'POST' });
+
+// overview: thumbnails over the whole recording
+function buildOverview() {
+  const box = $('ov').querySelector('.thumbs'), w = $('ov').clientWidth;
+  if (!S.info || !w) return;
+  const n = Math.max(1, Math.round(w / 96));
+  box.innerHTML = Array.from({ length: n }, (_, i) => {
+    const t = (i + 0.5) * S.dur / n;
+    return `<img loading="lazy" style="left:${(i * w / n).toFixed(1)}px;width:${(w / n).toFixed(1)}px"
+                 src="/api/frame?file=${encodeURIComponent(S.file)}&t=${t.toFixed(2)}&w=160&fast=1&v=${fileVersion()}">`;
+  }).join('');
+}
+function renderOverview() {
+  const w = $('ov').clientWidth, px = t => (t / S.dur * w).toFixed(1);
+  const lbl = nice(S.dur * 70 / w);
+  let html = '<div class="ruler">';
+  for (let t = 0; t < S.dur; t += lbl) html += `<span style="left:${px(t)}px">${fmtDur(t)}</span>`;
+  html += '</div>';
+  html += S.cuts.map(([a, b], i) => `<div class="cutbox${i === S.sel ? ' sel' : ''}" data-i="${i}" style="top:14px;left:${px(a)}px;width:${Math.max(2, (b - a) / S.dur * w).toFixed(1)}px"></div>`).join('');
+  html += sugOpen().map(s => `<div class="sugbox" style="top:14px;left:${px(s.start)}px;width:${Math.max(2, (s.end - s.start) / S.dur * w).toFixed(1)}px"></div>`).join('');
+  if (S.pending !== null) html += `<div class="pend" style="left:${px(S.pending)}px"></div>`;
+  html += `<div class="win" style="left:${px(Math.max(0, S.viewStart))}px;width:${Math.max(4, S.zoom / S.dur * w).toFixed(1)}px"></div>`;
+  html += `<div class="playhead" style="left:${px(S.t)}px"></div>`;
+  $('ov').querySelector('.layer').innerHTML = html;
+}
+
+// detail: zoomed window with frame thumbnails, keyframe ticks and draggable cut edges
+const dThumbs = new Map();
+function renderDetail() {
+  const track = $('dt'), w = track.clientWidth, pps = w / S.zoom, v0 = S.viewStart;
+  const px = t => ((t - v0) * pps).toFixed(1);
+  // thumbnails on a fixed time grid (cache friendly)
+  const stepT = nice(S.zoom * 150 / w), box = track.querySelector('.thumbs'), want = new Set();
+  for (let t = Math.max(0, Math.floor(v0 / stepT) * stepT); t < Math.min(S.dur, v0 + S.zoom); t += stepT) {
+    const key = t.toFixed(2); want.add(key);
+    let img = dThumbs.get(key);
+    if (!img) {
+      img = document.createElement('img');
+      img.src = `/api/frame?file=${encodeURIComponent(S.file)}&t=${key}&w=160&v=${fileVersion()}`;
+      dThumbs.set(key, img); box.appendChild(img);
+    }
+    img.style.left = px(t) + 'px'; img.style.width = (stepT * pps).toFixed(1) + 'px';
+  }
+  for (const [key, img] of dThumbs) if (!want.has(key)) { img.remove(); dThumbs.delete(key); }
+  // ruler
+  const lbl = nice(S.zoom * 90 / w);
+  let html = '<div class="ruler">';
+  for (let t = Math.max(0, Math.ceil(v0 / lbl) * lbl); t < v0 + S.zoom; t += lbl)
+    html += `<span style="left:${px(t)}px">${lbl < 1 ? fmt(t) : fmtDur(t)}</span>`;
+  html += '</div>';
+  // keyframes (short GOPs highlighted: often a scene cut or a splice point)
+  html += '<div class="kfs">';
+  if (S.keyframes) {
+    const k = S.keyframes;
+    if (pps * 0.6 >= 4) {
+      for (let i = Math.max(0, kfIndex(v0)); i < k.length && k[i] <= v0 + S.zoom; i++) {
+        const dense = i > 0 && k[i] - k[i - 1] < 0.55;
+        html += `<i class="${dense ? 'dense' : ''}" style="left:${px(k[i])}px"></i>`;
+      }
+    }
+  }
+  html += '</div>';
+  html += S.cuts.map(([a, b], i) => (b < v0 || a > v0 + S.zoom) ? '' :
+    `<div class="cutbox${i === S.sel ? ' sel' : ''}" data-i="${i}" style="top:18px;bottom:10px;left:${px(a)}px;width:${Math.max(2, (b - a) * pps).toFixed(1)}px">
+       <div class="h l" data-i="${i}" data-edge="0"></div><div class="h r" data-i="${i}" data-edge="1"></div></div>`).join('');
+  html += sugOpen().map(s => (s.end < v0 || s.start > v0 + S.zoom) ? '' : `<div class="sugbox" style="top:18px;bottom:10px;left:${px(s.start)}px;width:${Math.max(2, (s.end - s.start) * pps).toFixed(1)}px"></div>`).join('');
+  if (S.pending !== null) html += `<div class="pend" style="left:${px(S.pending)}px"></div>`;
+  html += `<div class="playhead" style="left:${px(S.t)}px"></div>`;
+  track.querySelector('.layer').innerHTML = html;
+  $('zoom').innerHTML = ZOOMS.map(([z, l]) => `<button type="button" class="btn small${z === S.zoom ? ' active' : ''}" data-z="${z}">${l}</button>`).join(' ');
+}
+function setZoom(z) {
+  S.viewStart = S.t - (S.t - S.viewStart) * z / S.zoom; S.zoom = z;
+  for (const img of dThumbs.values()) img.remove();
+  dThumbs.clear(); render();
+}
+$('zoom').addEventListener('click', e => { if (e.target.dataset.z) setZoom(+e.target.dataset.z); });
+
+// ------------------------------------------------------------------ timeline interaction
+
+function trackTime(track, e) {
+  const r = track.getBoundingClientRect(), x = Math.max(0, Math.min(r.width, e.clientX - r.left));
+  return track.id === 'ov' ? x / r.width * S.dur : S.viewStart + x / r.width * S.zoom;
+}
+let drag = null;
+for (const track of [$('ov'), $('dt')]) {
+  track.addEventListener('dragstart', e => e.preventDefault());
+  track.addEventListener('pointerdown', e => {
+    if (!S.file) return;
+    const h = e.target.closest('.h'), box = e.target.closest('.cutbox');
+    stopPreview();
+    track.setPointerCapture(e.pointerId);
+    if (h) {
+      pushHistory();
+      drag = { track, edge: +h.dataset.edge, cut: S.cuts[+h.dataset.i] };
+      S.sel = +h.dataset.i;
+    } else {
+      drag = { track };
+      if (box) S.sel = +box.dataset.i;
+      seek(trackTime(track, e), track.id === 'ov');
+    }
+  });
+  track.addEventListener('pointermove', e => {
+    if (!drag || drag.track !== track) return;
+    const t = trackTime(track, e);
+    if (drag.cut) { drag.cut[drag.edge] = t; seek(t, false); }
+    else seek(t, track.id === 'ov');
+  });
+  const end = () => {
+    if (!drag || drag.track !== track) return;
+    if (drag.cut) {
+      const cut = drag.cut;
+      if (drag.edge === 1) cut[1] = snapKf(cut[1]);
+      const edgeT = cut[drag.edge];
+      normalize();
+      S.sel = S.cuts.findIndex(([x, y]) => edgeT >= x - 0.01 && edgeT <= y + 0.01);
+      seek(edgeT, false);
+      changed();
+    }
+    drag = null;
+  };
+  track.addEventListener('pointerup', end);
+  track.addEventListener('pointercancel', end);
+}
+$('dt').addEventListener('wheel', e => {
+  if (!S.file) return;
+  e.preventDefault();
+  if (e.ctrlKey) {
+    const i = ZOOMS.findIndex(([z]) => z === S.zoom), j = Math.max(0, Math.min(ZOOMS.length - 1, i + (e.deltaY > 0 ? 1 : -1)));
+    return setZoom(ZOOMS[j][0]);
+  }
+  S.viewStart += (e.deltaY || e.deltaX) * S.zoom / 1500;
+  render();
+}, { passive: false });
+new ResizeObserver(() => { buildOverview(); render(); }).observe($('ov'));
+
+// ------------------------------------------------------------------ export
+
+let exportRunning = false;
+async function startExport(overwrite = false) {
+  const body = { file: S.file, output: $('outName').value, keep: keepSegments(), subtitles: $('subs').checked, overwrite };
+  const res = await fetch('/api/export', { method: 'POST', body: JSON.stringify(body) });
+  const r = await res.json();
+  if (r.exists) {
+    if (confirm(`${body.output} existiert bereits. Überschreiben?`)) startExport(true);
+    return;
+  }
+  if (r.error) { showExport('bad', r.error); return; }
+  pollJob();
+}
+function showExport(cls, msg) { $('exportMsg').className = cls; $('exportMsg').textContent = msg; }
+async function pollJob() {
+  const j = await (await fetch('/api/job')).json();
+  exportRunning = !!j && j.state === 'running';
+  $('exProgress').hidden = !exportRunning; $('cancelBtn').hidden = !exportRunning;
+  if (j && exportRunning) {
+    setProgress($('exProgress'), j.progress, `${Math.round(j.progress * 100)} % · ${Math.round(j.elapsed)} s`);
+    showExport('', j.output);
+    setTimeout(pollJob, 1000);
+  } else if (j) {
+    showExport(j.state === 'done' ? 'ok' : 'bad', j.message);
+  }
+  render();
+}
+$('exportBtn').onclick = () => startExport();
+$('cancelBtn').onclick = () => fetch('/api/job/cancel', { method: 'POST' });
+
+// ------------------------------------------------------------------ wiring
+
+$('fileSel').onchange = e => { if (e.target.value) openFile(e.target.value); };
+$('playBtn').onclick = () => S.playing ? stopPreview() : startPreview();
+document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => step(b.dataset.step.endsWith('f') ? b.dataset.step : +b.dataset.step));
+$('kfPrev').onclick = () => kfJump(-1);
+$('kfNext').onclick = () => kfJump(1);
+$('markIn').onclick = markIn;
+$('markOut').onclick = markOut;
+$('undoBtn').onclick = undo;
+$('clearBtn').onclick = () => { if (confirm('Alle Werbeblöcke löschen?')) { pushHistory(); S.cuts = []; S.sel = -1; changed(); } };
+
+document.addEventListener('keydown', e => {
+  if (!S.file || e.target.matches('input, select, textarea')) return;
+  const k = e.key;
+  const map = {
+    ' ': () => S.playing ? stopPreview() : startPreview(),
+    ArrowLeft: () => step(e.ctrlKey ? -10 : e.shiftKey ? -1 : '-f'),
+    ArrowRight: () => step(e.ctrlKey ? 10 : e.shiftKey ? 1 : 'f'),
+    ArrowUp: () => step(60), ArrowDown: () => step(-60),
+    PageUp: () => step(600), PageDown: () => step(-600),
+    Home: () => seek(0), End: () => seek(S.dur),
+    ',': () => kfJump(-1), '.': () => kfJump(1),
+    i: markIn, I: markIn, o: markOut, O: markOut,
+    n: () => edgeJump(1), N: () => edgeJump(1), p: () => edgeJump(-1), P: () => edgeJump(-1),
+    Delete: () => deleteCut(S.sel), Backspace: () => deleteCut(S.sel),
+    Escape: () => { S.pending = null; S.sel = -1; render(); },
+    '+': () => setZoom(ZOOMS[Math.max(0, ZOOMS.findIndex(([z]) => z === S.zoom) - 1)][0]),
+    '-': () => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.findIndex(([z]) => z === S.zoom) + 1)][0]),
+  };
+  if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
+  if (map[k] && !e.altKey) { e.preventDefault(); map[k](); }
+});
+
+loadFiles();
+pollJob();
+</script>
+</body>
+</html>
