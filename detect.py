@@ -4,6 +4,7 @@
    The station logo is learned from the recording itself: its edges are the only ones in a corner which stay
    the same during most of the recording. Ad blocks are the long periods without it.
 2. Fine: around each block border every frame is analysed, to find the picture cut where the film stops / resumes.
+3. Repeat: some stations show the last part of the film again after the ads. It is removed together with the ads.
 """
 
 import json
@@ -257,7 +258,7 @@ def window_data(path: Path, logo: Logo, t0: float, length: float) -> dict:
     a = audio[int(max(0, x - t0 - .04) * 8000):int((x - t0 + .04) * 8000)]
     if len(a):
       level[i] = 20 * np.log10(max(1.0, float(np.sqrt(np.mean(a * a)))) / 32768)
-  return {'t': t, 'diff': diff, 'black': (f.mean((1, 2)) < 20) & (f.std((1, 2)) < 3), 'score': score, 'recolored': off & (score > .45),
+  return {'t': t, 'frames': frames, 'diff': diff, 'black': (f.mean((1, 2)) < 20) & (f.std((1, 2)) < 3), 'score': score, 'recolored': off & (score > .45),
           'unclear': logo.unclear(y), 'level': level}
 
 
@@ -361,6 +362,67 @@ def find_end(w: dict, evidence: float) -> tuple:
   return (float(t[before[-1]]) if before else evidence), False
 
 
+# ---------------------------------------------------------------- film repeated after the ads
+
+def _signature(frames: np.ndarray) -> np.ndarray:
+  """Normalized pictures, their product is the correlation. Without the borders: logo and banners (with shadow) differ."""
+  x = frames[:, 14:40, 4:60].astype(np.float32).reshape(len(frames), -1)
+  x -= x.mean(1, keepdims=True)
+  norm = np.linalg.norm(x, axis=1, keepdims=True)
+  return np.where(norm > 2 * np.sqrt(x.shape[1]), x / np.maximum(norm, 1), 0)    # 0: no structure, e.g. black
+
+
+def find_repeat(before: dict, after: dict, start: float):
+  """Searches the film directly before the ads again after them.
+
+  Returns None or (time at which the film was interrupted, start of the repeat, end of the repeat): the film
+  continues at the end of the repeat with the picture that follows the interruption.
+  """
+  p, q = _signature(before['frames']), _signature(after['frames'])
+  if len(p) < 125 or len(q) < 125:
+    return None
+  every = 5                # enough to find the distance (in frames) between both
+  i, j = np.where(q[::every] @ p.T > .98)
+  if not len(i):
+    return None
+  votes = np.bincount(j - i * every + len(q))
+  best = None
+  for shift in np.argsort(votes)[-10:] - len(q):     # still pictures match at several distances: compare all frames
+    first, count = max(0, -shift), min(len(q), len(p) - shift) - max(0, -shift)
+    if count < 125:
+      continue
+    same = (q[first:first + count] * p[first + shift:first + shift + count]).sum(1)
+    value = np.clip(same - .97, 0, None).sum()
+    if best is None or value > best[0]:
+      best = (value, int(shift), first, same)
+  if best is None:
+    return None
+  _, shift, first, same = best
+  a = after['frames'][first:first + len(same), 14:40, 4:60].astype(np.int16)
+  b = before['frames'][first + shift:first + shift + len(same), 14:40, 4:60].astype(np.int16)
+  equal = (same > .97) | (np.abs(a - b).mean((1, 2)) < 1.5)
+  runs = _runs(after['t'][first:first + len(same)], equal, 2.0, 5.0)
+  if not runs:
+    return None
+  x, y = max(runs, key=lambda r: np.clip(same[r[0]:r[1] + 1] - .97, 0, None).sum())
+  structured = same[x:y + 1] > .5
+  if equal[x:y + 1].mean() < .9 or structured.sum() < 75 or np.median(same[x:y + 1][structured]) < .99:
+    return None
+  # a still scene is also similar to itself at other distances: the right one must be clearly better
+  qa, pa = first + x, first + shift + x
+  n = y - x + 1
+  other = np.median((q[qa + 12:qa + n] * p[pa:pa + n - 12]).sum(1))
+  if 1 - other < 3 * (1 - np.median(same[x:y + 1][structured])):
+    return None
+  last_p, last_q = pa + n - 1, qa + n - 1
+  # it must be the film, up to the interruption, and not a spot that is shown at both ends of the ads
+  if last_p + 1 >= len(p) or last_q + 1 >= len(q) or abs(before['t'][last_p] - start) > 15:
+    return None
+  if (before['score'][pa:last_p + 1] > .45).mean() < .6 or before['t'][pa] > start - 3:
+    return None
+  return float(before['t'][last_p + 1]), float(after['t'][qa]), float(after['t'][last_q + 1])
+
+
 def detect(path: Path, progress=lambda fraction, text: None, cancelled=lambda: False) -> dict:
   samples = coarse_samples(path, lambda f: progress(.5 * f, 'Suche Senderlogo'), cancelled)
   logo = learn_logo(samples)
@@ -377,10 +439,12 @@ def detect(path: Path, progress=lambda fraction, text: None, cancelled=lambda: F
 
   for n, (a, b) in enumerate(coarse):
     progress(.5 + .5 * n / len(coarse), f'Suche Kanten von Block {n + 1} von {len(coarse)}')
+    before = None
     if a < 60:
       start = (0.0, True)  # the recording starts with ads
     else:
-      start = find_start(window(a - 70, a + 10), a)
+      before = window(a - 70, a + 10)
+      start = find_start(before, a)
     progress(.5 + .5 * (n + .4) / len(coarse), f'Suche Kanten von Block {n + 1} von {len(coarse)}')
     w = window(b - 22, b + BRIDGE + 5)
     while True:
@@ -390,8 +454,21 @@ def detect(path: Path, progress=lambda fraction, text: None, cancelled=lambda: F
         break
       w = join_windows(w, window(last + .02, last + 60))
     end = (duration, True) if duration - evidence < 15 else find_end(w, evidence)
+    repeat = find_repeat(before, w, start[0]) if before else None
+    if repeat:             # it may start before the analysed windows (read again as a whole: no frame may be missing)
+      first, earlier = float(before['t'][0]), float(w['t'][0])
+      if repeat[1] - (repeat[2] - repeat[0]) < first + 1 and first > 1:
+        before = window(first - 50, a + 10)
+      if repeat[1] < earlier + 30:
+        w = window(earlier - 50, float(w['t'][-1]))
+      repeat = find_repeat(before, w, start[0]) or repeat
+    if repeat:
+      start, end = (repeat[0], True), (repeat[2], True)
     if blocks and start[0] <= blocks[-1]['end'] + 1:
       blocks[-1].update(end=end[0], endSure=end[1])
+      blocks[-1].pop('repeat', None)
     else:
       blocks.append({'start': start[0], 'end': end[0], 'startSure': start[1], 'endSure': end[1]})
+      if repeat:           # the ads end here, the rest up to 'end' is the film shown again
+        blocks[-1]['repeat'] = repeat[1]
   return {'logo': {'corner': logo.corner, 'box': [int(v) for v in logo.box]}, 'blocks': blocks}

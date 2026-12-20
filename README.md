@@ -31,6 +31,8 @@ Needs Python 3 and ffmpeg, for the ad detection also numpy (`sudo apt install ff
 
 - **Ad detection** uses the station logo, without any settings per station. It takes about 1-3 minutes per recording. The
   found blocks are only suggestions; a `?` marks a border that should be checked.
+- **Repeated film after the ads**: some stations show the last seconds of the film again after the ads. This is detected,
+  marked in purple (*Film-Wiederholung*) and removed together with the ads.
 - After the ads, SAT.1 shows up to 2 minutes of promos with the normal logo. They are not detected as ads and remain in the
   film.
 - **Opening a recording** for the first time takes a while (about 2 minutes for 3 GB on a network drive), until all possible

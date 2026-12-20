@@ -90,6 +90,9 @@
   .sug .len { color: var(--muted); font-size: 12px; }
   .sug .edit { display: flex; gap: 4px; margin-top: 5px; }
   .sugbox { position: absolute; bottom: 0; background: rgba(224,138,0,.35); border: 2px dashed #e08a00; }
+  .rep { margin-top: 5px; padding: 4px 7px; border-left: 4px solid #7a3fb5; border-radius: 4px; background: rgba(122,63,181,.1); font-size: 12px; line-height: 1.4; }
+  .rep b { color: #7a3fb5; }
+  .repbox { position: absolute; bottom: 0; pointer-events: none; background: rgba(122,63,181,.55); border-left: 2px solid #7a3fb5; color: #fff; font-size: 11px; font-weight: 700; overflow: hidden; white-space: nowrap; padding-left: 3px; }
   .empty { padding: 10px; background: var(--bg); border-radius: 6px; font-size: 13px; color: var(--muted); }
   .field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
   .field input { width: 100%; }
@@ -264,7 +267,7 @@ const ZOOMS = [[10, '10 s'], [30, '30 s'], [120, '2 min'], [600, '10 min'], [180
 const S = {
   file: null, info: null, dur: 0, fps: 25,
   keyframes: null,     // sorted, relative seconds
-  sug: [],             // [{start, end, startSure, endSure}] found by the detection, not accepted yet
+  sug: [],             // [{start, end, startSure, endSure, repeat?}] found by the detection, not accepted yet
   cuts: [],            // [[start, end]] ads to remove, sorted, not overlapping
   sel: -1, pending: null,
   t: 0, zoom: 120, viewStart: 0,
@@ -300,8 +303,22 @@ function normalize() {
   S.cuts = out;
   S.sel = selCut ? S.cuts.findIndex(([a, b]) => a <= selCut[0] + 0.01 && b >= selCut[1] - 0.01) : -1;
 }
+// Some stations repeat the last part of the film after the ads: s.repeat is the end of the ads, from there to s.end the
+// film is shown again. Both edges can be moved together then, the film stays complete: use the last keyframe in the repeat.
+function snapSug(s) {
+  if (!s.repeat || !S.keyframes) return [s.start, snapKf(s.end)];
+  const i = kfIndex(s.end + 0.005), k = i >= 0 ? S.keyframes[i] : -1;
+  return k > s.repeat ? [s.start - (s.end - k), k] : [s.start, snapKf(s.end)];
+}
+// the suggestion with a repeat that a block was made from, unless its edges were changed since
+const repeatOf = ([a, b]) => S.sug.find(s => s.repeat && [[s.start, s.end], snapSug(s)].some(([x, y]) => Math.abs(a - x) < 0.02 && Math.abs(b - y) < 0.02));
+const repeatHint = (s, end) => `<div class="rep"><b>↻ Film-Wiederholung: ${fmtDur(end - s.repeat)}</b><br>Werbung endet bei
+  <button type="button" class="tm" data-go="${s.repeat}" title="Anspringen">${fmt(s.repeat)}</button>, danach läuft der Film doppelt. Beides wird entfernt.</div>`;
 function snapEnds() {           // the film resumes at a cut's end: it must be a keyframe for a clean stream copy
-  for (const c of S.cuts) c[1] = snapKf(c[1]);
+  for (const c of S.cuts) {
+    const s = repeatOf(c);
+    if (s) [c[0], c[1]] = snapSug(s); else c[1] = snapKf(c[1]);
+  }
   normalize();
 }
 function keepSegments() {
@@ -468,7 +485,7 @@ function kfJump(dir) {
   if (j >= 0 && j < k.length) seek(k[j]);
 }
 function edgeJump(dir) {
-  const edges = [...S.cuts.flat(), ...sugOpen().flatMap(s => [s.start, s.end])].filter(e => dir > 0 ? e > S.t + 0.01 : e < S.t - 0.01);
+  const edges = [...S.cuts.flat(), ...sugOpen().flatMap(s => [s.start, s.end]), ...repeats().map(([a]) => a)].filter(e => dir > 0 ? e > S.t + 0.01 : e < S.t - 0.01);
   if (edges.length) seek(dir > 0 ? Math.min(...edges) : Math.max(...edges));
 }
 
@@ -554,6 +571,7 @@ function renderCuts() {
       <div class="row"><span class="no">${i + 1}</span>
         <button class="tm" data-go="${a}">${fmt(a)}</button> – <button class="tm" data-go="${b}">${fmt(b)}</button>
         <span class="len">${fmtDur(b - a)}</span><button class="x" data-del="${i}" title="Löschen">✕</button></div>
+      ${repeatOf([a, b]) ? repeatHint(repeatOf([a, b]), b) : ''}
       ${i === S.sel ? `<div class="edit"><button class="btn small" data-set="0">Anfang ← Position</button>
         <button class="btn small" data-set="1">Ende ← Position</button></div>` : ''}
     </div>`).join('');
@@ -574,6 +592,7 @@ $('cuts').addEventListener('click', e => {
 // suggestions of the ad detection: shown separately until they are accepted
 // (a block that overlaps a suggestion replaces it, also after its edges were corrected)
 const sugOpen = () => S.sug.filter(s => !S.cuts.some(([a, b]) => a < s.end && b > s.start));
+const repeats = () => [...sugOpen().filter(s => s.repeat).map(s => [s.repeat, s.end]), ...S.cuts.filter(repeatOf).map(c => [repeatOf(c).repeat, c[1]])];
 function renderSuggestions() {
   const open = sugOpen();
   $('suggestions').innerHTML = (open.length > 1 ? '<div class="detect"><button type="button" class="btn small" data-all="1">Alle ' + open.length + ' Vorschläge übernehmen</button></div>' : '') +
@@ -582,12 +601,13 @@ function renderSuggestions() {
       <button type="button" class="tm${s.startSure ? '' : ' unsure'}" data-go="${s.start}" title="${s.startSure ? 'Anspringen' : 'Kante unsicher, bitte prüfen'}">${fmt(s.start)}</button> –
       <button type="button" class="tm${s.endSure ? '' : ' unsure'}" data-go="${s.end}" title="${s.endSure ? 'Anspringen' : 'Kante unsicher, bitte prüfen'}">${fmt(s.end)}</button>
       <span class="len">${fmtDur(s.end - s.start)}</span></div>
+      ${s.repeat ? repeatHint(s, s.end) : ''}
       <div class="edit"><button type="button" class="btn small" data-take="1">Übernehmen</button>
       <button type="button" class="btn small" data-drop="1">Verwerfen</button></div></div>`; }).join('');
 }
 function acceptSuggestions(list) {
   pushHistory();
-  for (const s of list) S.cuts.push([s.start, snapKf(s.end)]);   // overlapping manual blocks are merged
+  for (const s of list) S.cuts.push(snapSug(s));   // overlapping manual blocks are merged
   S.sel = -1; normalize(); changed();
 }
 $('suggestions').addEventListener('click', e => {
@@ -619,7 +639,7 @@ async function pollDetect() {
   } else if (j && S.info && j.file === S.file && j.version === S.info.version) {
     S.sug = j.blocks;
     showDetect(j.state === 'done' && !j.message ? '' : 'bad', j.message ||
-      (j.blocks.length ? `${j.blocks.length} Werbeblöcke gefunden. Bitte die Kanten prüfen.` : 'Keine Werbung gefunden.'));
+      (j.blocks.length ? `${j.blocks.length} Werbeblöcke gefunden${j.blocks.some(b => b.repeat) ? `, ${j.blocks.filter(b => b.repeat).length} davon mit Film-Wiederholung` : ''}. Bitte die Kanten prüfen.` : 'Keine Werbung gefunden.'));
   }
   render();
 }
@@ -645,6 +665,7 @@ function renderOverview() {
   html += '</div>';
   html += S.cuts.map(([a, b], i) => `<div class="cutbox${i === S.sel ? ' sel' : ''}" data-i="${i}" style="top:14px;left:${px(a)}px;width:${Math.max(2, (b - a) / S.dur * w).toFixed(1)}px"></div>`).join('');
   html += sugOpen().map(s => `<div class="sugbox" style="top:14px;left:${px(s.start)}px;width:${Math.max(2, (s.end - s.start) / S.dur * w).toFixed(1)}px"></div>`).join('');
+  html += repeats().map(([a, b]) => `<div class="repbox" style="top:14px;padding:0;left:${px(a)}px;width:${Math.max(3, (b - a) / S.dur * w).toFixed(1)}px"></div>`).join('');
   if (S.pending !== null) html += `<div class="pend" style="left:${px(S.pending)}px"></div>`;
   html += `<div class="win" style="left:${px(S.viewStart)}px;width:${Math.max(4, Math.min(1, S.zoom / S.dur) * w).toFixed(1)}px"></div>`;
   html += `<div class="playhead" style="left:${px(S.t)}px"></div>`;
@@ -691,6 +712,7 @@ function renderDetail() {
     `<div class="cutbox${i === S.sel ? ' sel' : ''}" data-i="${i}" style="top:18px;bottom:10px;left:${px(a)}px;width:${Math.max(2, (b - a) * pps).toFixed(1)}px">
        <div class="h l" data-i="${i}" data-edge="0"></div><div class="h r" data-i="${i}" data-edge="1"></div></div>`).join('');
   html += sugOpen().map(s => (s.end < v0 || s.start > v0 + S.zoom) ? '' : `<div class="sugbox" style="top:18px;bottom:10px;left:${px(s.start)}px;width:${Math.max(2, (s.end - s.start) * pps).toFixed(1)}px"></div>`).join('');
+  html += repeats().map(([a, b]) => (b < v0 || a > v0 + S.zoom) ? '' : `<div class="repbox" style="top:18px;bottom:10px;left:${px(a)}px;width:${Math.max(2, (b - a) * pps).toFixed(1)}px">↻ Wiederholung</div>`).join('');
   if (S.pending !== null) html += `<div class="pend" style="left:${px(S.pending)}px"></div>`;
   html += `<div class="playhead" style="left:${px(S.t)}px"></div>`;
   track.querySelector('.layer').innerHTML = html;

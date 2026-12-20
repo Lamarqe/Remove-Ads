@@ -18,6 +18,10 @@ Picture and sound only: no subtitles, no EPG, no per-station settings.
    Long periods without it are ad blocks; pictures too bright to show the logo are not counted.
 2. Around each border every frame is analysed. Start: the cut at which the logo disappears or changes its color
    (split screen ads). End: the cut after which the normal logo is back; promos with a logo in between are bridged.
+3. The pictures before the ads are searched again after them (correlation of 64x48 pictures, without the borders because of
+   logo and banners). A repeat matches frame by frame for 5 s or more and ends with the picture at which the ads interrupted
+   the film, so both edges are exact. `repeat` in the result is the end of the ads, `end` the end of the repeat. The UI moves
+   both edges together to a keyframe within the repeat: no picture is lost or doubled.
 
 Checked by eye on RTL II, RTL, VOX, ProSieben, SAT.1, SUPER RTL; ZDF (no ads) gives no blocks. Not used: subtitles (rare),
 loudness (no difference), keyframe distances (a strong hint on RTL II, but SAT.1 has a fixed distance).
